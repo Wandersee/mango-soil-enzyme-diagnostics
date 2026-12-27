@@ -4,6 +4,33 @@ This repository documents a reproducible analytical workflow for soil enzyme dia
 
 The project supports a manuscript focused on soil biological indicators, diagnostic enzyme thresholds, and high-yield-associated reference ranges derived from the relationship between enzyme activity and relative orchard yield.
 
+## Run the public demo
+
+This self-contained example uses fictional farms, arbitrary activity units and no private files. From the repository root on Linux or macOS with Python 3.12:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-demo.txt
+python demo.py
+python -m unittest -v test_demo
+```
+
+![Three synthetic enzyme and yield scatterplots with full-sample thresholds and held-out scores](docs/synthetic.png)
+
+The generator in `demo.py` uses seed 42. Eight farms each contain 15 orchards. Orchards share farm-level soil and yield effects. A latent gradient drives both enzyme activities and relative yield, with independent noise. GMea is the square root of the product of both activities. Yield percentages are simulated directly with a logistic transform. These choices illustrate clustering and do not reconstruct the manuscript data or its yield normalization.
+
+For each indicator and yield cutoff (70%, 80%, 90%), the fixed-y Cate–Nelson screen tests midpoints between distinct activity values. Values equal to a cutoff enter the upper class. The best split maximizes balanced accuracy, then accuracy, then favors the lowest tied threshold. The figure shows the 80% example.
+
+Each run replaces four files under `demo-output/`:
+
+- `synthetic_orchards.csv` contains 120 fictional observations.
+- `thresholds.csv` compares full-sample scores with pooled leave-one-farm-out balanced accuracy for nine combinations. Balanced accuracy averages sensitivity and specificity.
+- `predictions.csv` records the training-only threshold and prediction for each held-out orchard. Each fold excludes one entire farm and refits the split on the other seven.
+- `synthetic.png` shows full-sample splits. The held-out scores use fold-specific thresholds.
+
+The exercises illustrate how threshold selection affects evaluation. They provide no agronomic recommendations or external validation of the manuscript.
+
 ## Research focus
 
 This workflow evaluates three main soil biological indicators:
@@ -40,7 +67,7 @@ The original field dataset is private and is not included in this repository.
 
 The private dataset contains soil biological, chemical, physical, orchard-structure, and productivity variables from irrigated Palmer mango orchards. It is excluded from version control because manuscripts derived from the dataset are still in preparation and data sharing requires coauthor and partner approval.
 
-Public examples will use synthetic or anonymized data products with the same structure as the private analytical dataset. These files will be used only for workflow demonstration and reproducibility of the analytical structure.
+The public example uses generated observations only.
 
 ## Repository structure
 
@@ -140,8 +167,6 @@ The private analytical workflow has been implemented and used to generate manusc
 
 Next public-facing development steps include:
 
-* adding a synthetic example dataset;
-* generating synthetic demonstration tables and figures;
 * adding a short notebook showing how the workflow runs with public synthetic data;
 * improving package version pinning for reproducibility.
 
