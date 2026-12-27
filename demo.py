@@ -44,7 +44,9 @@ def evaluate(pairs):
         raise ValueError("Both yield classes are required")
     tp = sum(y and pred for y, pred in pairs)
     tn = sum(not y and not pred for y, pred in pairs)
-    return (tp / positives + tn / negatives) / 2, (tp + tn) / len(pairs)
+    # Combine integer counts before division so exact ties round identically.
+    balanced = (tp * negatives + tn * positives) / (2 * positives * negatives)
+    return balanced, (tp + tn) / len(pairs)
 
 
 def fit(rows, field, cut):

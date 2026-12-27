@@ -47,8 +47,69 @@ class Demo(unittest.TestCase):
         self.assertEqual([p[:5] for p in self.pred if p[2] == "F01"],
                          [p[:5] for p in after if p[2] == "F01"])
 
-    def test_invalid(self):
-        for bad in [self.rows[1], self.rows[0]._replace(GMea=0),
-                    self.rows[0]._replace(Prod_rel_pct=float("nan"))]:
-            with self.assertRaises(ValueError):
-                analyze([bad, *self.rows[1:]])
+    def test_duplicate_orchard(self):
+        with self.assertRaisesRegex(ValueError, "Duplicate orchard"):
+            analyze([self.rows[1], *self.rows[1:]])
+
+    def test_invalid_observation(self):
+        for changes in (dict(GMea=0), dict(GMea=self.rows[0].GMea + 1),
+                        dict(Prod_rel_pct=float("nan")), dict(Prod_rel_pct=101),
+                        dict(Beta_glic=-1), dict(Arilsulf=float("inf"))):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "Invalid synthetic"):
+                analyze([self.rows[0]._replace(**changes), *self.rows[1:]])
+
+    def test_full_tie_keeps_lowest_midpoint(self):
+        rows = [r._replace(Beta_glic=i, Prod_rel_pct=90 if i % 2 == 0 else 60)
+                for i, r in enumerate(self.rows[:10], 1)]
+        self.assertEqual(fit(rows, "Beta_glic", 80), ((.6, .6), 1.5))
+
+    def test_accuracy_breaks_balanced_accuracy_tie(self):
+        rows = [r._replace(Beta_glic=i, Prod_rel_pct=90 if i in (5, 10) else 60)
+                for i, r in enumerate(self.rows[:10], 1)]
+        self.assertEqual(fit(rows, "Beta_glic", 80), ((.75, .9), 9.5))
+
+    def test_each_farm_split_by_independent_counts(self):
+        # Rank splits with integer counts, avoiding floating point tie comparisons.
+        index = {r.orchard: r for r in self.rows}
+        for field, cut, full, *_ in self.stats:
+            for farm in [None] + sorted({r.farm for r in self.rows}):
+                train = sorted((getattr(r, field), r.Prod_rel_pct >= cut)
+                               for r in self.rows if r.farm != farm)
+                pos = sum(y for _, y in train)
+                neg = len(train) - pos
+                tp, tn = pos, 0
+                candidates = []
+                for (x, y), (next_x, _) in zip(train, train[1:]):
+                    tp -= y
+                    tn += not y
+                    if x != next_x:
+                        candidates.append((tp * neg + tn * pos, tp + tn, -(x + next_x) / 2))
+                threshold = -max(candidates)[2]
+                if farm is None:
+                    self.assertEqual(full, threshold)
+                    continue
+                held = [p for p in self.pred if p[:3] == (field, cut, farm)]
+                self.assertEqual(len(held), 15)
+                for _, _, _, orchard, split, actual, predicted in held:
+                    row = index[orchard]
+                    self.assertEqual(row.farm, farm)
+                    self.assertEqual(split, threshold)
+                    self.assertEqual(actual, row.Prod_rel_pct >= cut)
+                    self.assertEqual(predicted, getattr(row, field) >= threshold)
+
+    def test_synthetic_exports(self):
+        import csv
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import demo
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(demo, "OUT", Path(tmp)):
+            demo.main()
+            for name, count, width in [("synthetic_orchards", 120, 6),
+                                       ("thresholds", 9, 5), ("predictions", 1080, 7)]:
+                with (Path(tmp) / (name + ".csv")).open(encoding="utf-8") as stream:
+                    rows = list(csv.reader(stream))
+                self.assertEqual(len(rows), count + 1)
+                self.assertTrue(all(len(row) == width for row in rows))
+            self.assertTrue((Path(tmp) / "synthetic.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))

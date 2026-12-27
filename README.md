@@ -22,6 +22,8 @@ The generator in `demo.py` uses seed 42. Eight farms each contain 15 orchards. O
 
 For each indicator and yield cutoff (70%, 80%, 90%), the fixed-y Cate–Nelson screen tests midpoints between distinct activity values. Values equal to a cutoff enter the upper class. The best split maximizes balanced accuracy, then accuracy, then favors the lowest tied threshold. The figure shows the 80% example.
 
+The demo combines integer class counts before dividing to compute balanced accuracy. This preserves mathematical ties that can differ by a rounding error if sensitivity and specificity are divided separately. Tests independently check all nine full-sample and 72 training splits, held-out classifications and export formats. In the seed-42 example, correcting the tie comparison changed two held-out splits (GMea at 90%, farms F04 and F06) and ten predictions. The pooled balanced accuracy for that combination changed from 0.7315 to 0.7778. The 80% figure is unchanged. These checks apply only to the standalone demo.
+
 Each run replaces four files under `demo-output/`:
 
 - `synthetic_orchards.csv` contains 120 fictional observations.
